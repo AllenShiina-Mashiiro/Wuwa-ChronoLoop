@@ -1,6 +1,8 @@
 package com.allenshiina.chronoloop
 
 import android.content.Context
+import android.media.AudioManager
+import android.media.ToneGenerator
 import android.os.Bundle
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -78,7 +80,7 @@ private fun ChronoLoopApp() {
     var config by remember { mutableStateOf(TimerConfig()) }
     var status by remember { mutableStateOf(TimerStatus.Idle) }
     var elapsed by remember { mutableLongStateOf(0L) }
-    var lastCueSecond by remember { mutableLongStateOf(-1L) }
+    var lastCueCycle by remember { mutableIntStateOf(-1) }
     val context = LocalContext.current
 
     val colors = if (dark) darkColorScheme(
@@ -105,11 +107,13 @@ private fun ChronoLoopApp() {
                 previous = now
                 elapsed = (elapsed + delta).coerceAtMost(config.totalSeconds * 1000L)
                 val second = elapsed / 1000L
+                val cycleNumber = (elapsed / (config.cycleSeconds * 1000L)).toInt()
                 val cyclePosition = (elapsed % (config.cycleSeconds * 1000L)) / 1000L
                 val inCueWindow = cyclePosition < config.cueSeconds
-                if (inCueWindow && second != lastCueSecond) {
-                    lastCueSecond = second
+                if (inCueWindow && cycleNumber != lastCueCycle) {
+                    lastCueCycle = cycleNumber
                     if (config.vibration) vibrate(context)
+                    if (config.sound) playCue()
                 }
                 if (elapsed >= config.totalSeconds * 1000L) {
                     status = TimerStatus.Finished
@@ -150,7 +154,7 @@ private fun ChronoLoopApp() {
                         onStart = {
                             if (status == TimerStatus.Idle || status == TimerStatus.Finished) {
                                 elapsed = 0L
-                                lastCueSecond = -1L
+                                lastCueCycle = -1
                             }
                             status = TimerStatus.Running
                         },
@@ -223,7 +227,11 @@ private fun ReminderScreen(
                 Text("${config.cycleCount} 个周期", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface.copy(alpha = .6f))
             }
         }
-        items(config.cycleCount) { index ->
+        items(
+            (currentIndex + 1 until config.cycleCount).toList() +
+                listOf(currentIndex) +
+                (currentIndex - 1 downTo 0).toList()
+        ) { index ->
             val duration = config.durationOf(index)
             val fraction = when {
                 index < currentIndex || (elapsed >= totalMs) -> 1f
@@ -305,7 +313,15 @@ private fun PresetsScreen(config: TimerConfig, onChange: (TimerConfig) -> Unit) 
         Text("设置总时长、循环周期与提醒窗口。")
         OutlinedTextField(total, { total = it.filter(Char::isDigit) }, label = { Text("总时长（秒）") }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(cycle, { cycle = it.filter(Char::isDigit) }, label = { Text("循环周期（秒）") }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(cue, { cue = it.filter(Char::isDigit) }, label = { Text("每周期提醒窗口（秒）") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(cue, { cue = it.filter(Char::isDigit) }, label = { Text("周期开始提醒窗口（秒）") }, modifier = Modifier.fillMaxWidth())
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("声音提醒")
+            Switch(checked = config.sound, onCheckedChange = { onChange(config.copy(sound = it)) })
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("震动提醒")
+            Switch(checked = config.vibration, onCheckedChange = { onChange(config.copy(vibration = it)) })
+        }
         Text("示例：150 秒 ÷ 12 秒 = 12 个完整周期 + 6 秒收尾周期", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface.copy(alpha = .65f))
         Button(
             onClick = {
@@ -351,6 +367,13 @@ private fun statusLabel(status: TimerStatus) = when (status) {
 
 private fun formatTime(seconds: Int): String = "%02d:%02d".format(seconds / 60, seconds % 60)
 private fun durationLabel(seconds: Int) = if (seconds < 60) "${seconds} 秒" else formatTime(seconds)
+
+private fun playCue() {
+    runCatching {
+        val tone = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 75)
+        tone.startTone(ToneGenerator.TONE_PROP_BEEP, 180)
+    }
+}
 
 private fun vibrate(context: Context) {
     runCatching {
