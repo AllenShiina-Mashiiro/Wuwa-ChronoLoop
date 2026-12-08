@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private val Ink = Color(0xFF111827)
 private val NightSurface = Color(0xFF182235)
@@ -71,6 +72,8 @@ private fun ChronoLoopApp() {
     var elapsed by remember { mutableLongStateOf(0L) }
     var lastCueCycle by remember { mutableIntStateOf(-1) }
     val context = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
 
     val colors = if (dark) darkColorScheme(
         primary = ActiveLilac,
@@ -109,6 +112,13 @@ private fun ChronoLoopApp() {
                         lastCueCycle = cycleIndex
                         if (config.vibration) vibrate(context)
                         if (config.sound) playCue()
+                        scope.launch {
+                            snackbarHostState.showSnackbar(
+                                message = "第 ${cycleIndex + 1} 周期即将结束",
+                                withDismissAction = true,
+                                duration = SnackbarDuration.Short
+                            )
+                        }
                     }
                 }
                 if (elapsed >= config.totalSeconds * 1000L) {
@@ -122,6 +132,7 @@ private fun ChronoLoopApp() {
     MaterialTheme(colorScheme = colors) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
+            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             bottomBar = {
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                     Destination.entries.forEach { item ->
@@ -159,7 +170,21 @@ private fun ChronoLoopApp() {
                         onStop = { status = TimerStatus.Idle; elapsed = 0L },
                         onReset = { status = TimerStatus.Idle; elapsed = 0L }
                     )
-                    Destination.Presets -> PresetsScreen(config, onChange = { config = it })
+                    Destination.Presets -> PresetsScreen(
+                        config,
+                        onChange = { config = it },
+                        onTestReminder = {
+                            if (config.vibration) vibrate(context)
+                            if (config.sound) playCue()
+                            scope.launch {
+                                snackbarHostState.showSnackbar(
+                                    message = "提醒测试已触发",
+                                    withDismissAction = true,
+                                    duration = SnackbarDuration.Short
+                                )
+                            }
+                        }
+                    )
                     Destination.Settings -> SettingsScreen(dark, onDarkChange = { dark = it })
                 }
             }
@@ -300,7 +325,11 @@ private fun ReminderScreen(
 }
 
 @Composable
-private fun PresetsScreen(config: TimerConfig, onChange: (TimerConfig) -> Unit) {
+private fun PresetsScreen(
+    config: TimerConfig,
+    onChange: (TimerConfig) -> Unit,
+    onTestReminder: () -> Unit
+) {
     var total by remember(config.totalSeconds) { mutableStateOf(config.totalSeconds.toString()) }
     var cycle by remember(config.cycleSeconds) { mutableStateOf(config.cycleSeconds.toString()) }
     var cue by remember(config.cueSeconds) { mutableStateOf(config.cueSeconds.toString()) }
@@ -320,6 +349,9 @@ private fun PresetsScreen(config: TimerConfig, onChange: (TimerConfig) -> Unit) 
         }
         Text("提醒会在每个周期结束前指定秒数触发一次。例如 15 秒周期、提前 3 秒提醒，会在本轮第 12 秒提醒。最后的短周期按实际长度计算；若短于或等于提醒秒数，则跳过提醒。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface.copy(alpha = .65f))
         Text("示例：60 秒总时长 ÷ 15 秒周期 = 4 轮；每轮在结束前 3 秒提醒。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface.copy(alpha = .65f))
+        OutlinedButton(onClick = onTestReminder, modifier = Modifier.fillMaxWidth()) {
+            Text("测试提醒效果（按当前声音 / 震动开关）")
+        }
         Button(
             onClick = {
                 val t = total.toIntOrNull()?.coerceIn(1, 86400) ?: config.totalSeconds
@@ -384,8 +416,9 @@ private fun vibrate(context: Context) {
             @Suppress("DEPRECATION")
             context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
         }
+        if (!vibrator.hasVibrator()) return@runCatching
         if (android.os.Build.VERSION.SDK_INT >= 26) {
-            vibrator.vibrate(VibrationEffect.createOneShot(120, VibrationEffect.DEFAULT_AMPLITUDE))
+            vibrator.vibrate(VibrationEffect.createOneShot(180, VibrationEffect.DEFAULT_AMPLITUDE))
         } else {
             @Suppress("DEPRECATION")
             vibrator.vibrate(120)
