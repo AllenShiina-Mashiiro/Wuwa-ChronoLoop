@@ -15,6 +15,9 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -43,8 +46,8 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private val Ink = Color(0xFF111827)
-private val NightSurface = Color(0xFF182235)
+private val Ink = Color(0xFF000000)
+private val NightSurface = Color(0xFF171717)
 private val DoneBlue = Color(0xFF607BC8)
 private val ActiveLilac = Color(0xFFA5B4FC)
 private val UpcomingAmber = Color(0xFFD6A35C)
@@ -132,7 +135,26 @@ private fun ChronoLoopApp() {
     MaterialTheme(colorScheme = colors) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
-            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+            snackbarHost = {
+                SnackbarHost(hostState = snackbarHostState) { data ->
+                    Surface(
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
+                        shape = RoundedCornerShape(18.dp),
+                        color = Color(0xFF292929),
+                        tonalElevation = 8.dp,
+                        shadowElevation = 8.dp
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 15.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(Modifier.size(8.dp).clip(CircleShape).background(ActiveLilac))
+                            Text(data.visuals.message, color = Color.White, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+            },
             bottomBar = {
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                     Destination.entries.forEach { item ->
@@ -211,115 +233,195 @@ private fun ReminderScreen(
         .coerceIn(0L, cycleDuration * 1000L)
     val progress = if (cycleDuration == 0) 0f else cycleElapsed.toFloat() / (cycleDuration * 1000f)
     val remaining = ((totalMs - elapsed).coerceAtLeast(0L) / 1000L).toInt()
+    val isRunning = status == TimerStatus.Running
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 24.dp),
+    Column(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 22.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Column {
-                    Text("CHRONOLOOP", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, letterSpacing = 2.sp)
-                    Text("循时", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Column(
+            modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(22.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 22.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("CHRONOLOOP", style = MaterialTheme.typography.labelSmall, color = ActiveLilac, letterSpacing = 2.sp)
+                    Text("计时", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Medium)
                 }
-                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surface) {
-                    Text(if (status == TimerStatus.Running) "● 运行中" else statusLabel(status), modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp), style = MaterialTheme.typography.labelMedium)
-                }
-            }
-        }
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(28.dp)) {
-                Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("TOTAL REMAINING", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface.copy(alpha = .6f), letterSpacing = 2.sp)
-                    Text(formatTime(remaining), style = MaterialTheme.typography.displayLarge, fontWeight = FontWeight.Light, letterSpacing = 2.sp)
-                    Text("第 ${currentIndex + 1} / ${config.cycleCount} 段 · ${config.cycleSeconds} 秒周期", color = MaterialTheme.colorScheme.onSurface.copy(alpha = .65f))
-                    LinearProgressIndicator(progress = { (elapsed.toFloat() / totalMs).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(5.dp).clip(CircleShape))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("总时长 ${formatTime(config.totalSeconds)}", style = MaterialTheme.typography.labelSmall)
-                        Text("已用 ${formatTime((elapsed / 1000).toInt())}", style = MaterialTheme.typography.labelSmall)
-                    }
+                Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surface) {
+                    Text(
+                        statusLabel(status),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (isRunning) ActiveLilac else MaterialTheme.colorScheme.onSurface
+                    )
                 }
             }
-        }
-        item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("循环时间轴", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                Text("${config.cycleCount} 个周期", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface.copy(alpha = .6f))
+
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("剩余时间", style = MaterialTheme.typography.labelMedium, color = Color.Gray)
+                Text(
+                    formatTime(remaining),
+                    style = MaterialTheme.typography.displayLarge,
+                    fontWeight = FontWeight.Light,
+                    letterSpacing = 2.sp,
+                    color = Color.White
+                )
+                Text("总时长 " + formatTime(config.totalSeconds), style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                LinearProgressIndicator(
+                    progress = { (elapsed.toFloat() / totalMs).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth(0.82f).height(3.dp).clip(CircleShape),
+                    color = ActiveLilac,
+                    trackColor = Color(0xFF353535)
+                )
             }
-        }
-        items(
-            (currentIndex + 1 until config.cycleCount).toList() +
-                listOf(currentIndex) +
-                (currentIndex - 1 downTo 0).toList()
-        ) { index ->
-            val duration = config.durationOf(index)
-            val fraction = when {
-                index < currentIndex || (elapsed >= totalMs) -> 1f
-                index == currentIndex -> progress
-                else -> 0f
-            }
-            val animated by animateFloatAsState(fraction, label = "cycle-progress")
-            val isDone = fraction >= 1f
-            val isActive = index == currentIndex && status != TimerStatus.Finished && elapsed < totalMs
-            val tint = when {
-                isDone -> DoneBlue
-                isActive -> ActiveLilac
-                index == currentIndex + 1 -> UpcomingAmber
-                else -> MutedTrack
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("${(index + 1).toString().padStart(2, '0')}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface.copy(alpha = .55f))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(if (duration < config.cycleSeconds) "收尾周期 · ${duration}s" else "周期 ${index + 1} · ${duration}s", style = MaterialTheme.typography.labelMedium)
-                        Text(when { isDone -> "已完成"; isActive -> "进行中"; index == currentIndex + 1 -> "即将开始"; else -> "等待中" }, style = MaterialTheme.typography.labelSmall, color = tint)
-                    }
-                    Box(Modifier.fillMaxWidth().height(11.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)) {
-                        Box(Modifier.fillMaxWidth(animated.coerceIn(0f, 1f)).fillMaxHeight().clip(CircleShape).background(tint))
-                    }
-                }
-                if (isDone) Icon(Icons.Rounded.Check, contentDescription = "已完成", tint = DoneBlue, modifier = Modifier.size(17.dp))
-            }
-        }
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(22.dp)) {
-                Row(Modifier.fillMaxWidth().padding(18.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column {
-                        Text("当前周期剩余", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface.copy(alpha = .6f))
-                        Text(formatTime(((cycleDuration * 1000L - cycleElapsed).coerceAtLeast(0L) / 1000L).toInt()), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
-                    }
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text("本段时长", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface.copy(alpha = .6f))
-                        Text("${durationLabel(cycleDuration)}", style = MaterialTheme.typography.titleLarge)
-                    }
-                }
-            }
-        }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                Button(
-                    onClick = when (status) {
-                        TimerStatus.Running -> onPause
-                        TimerStatus.Paused -> onResume
-                        else -> onStart
-                    },
-                    modifier = Modifier.weight(1f).height(54.dp),
-                    shape = RoundedCornerShape(18.dp)
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = RoundedCornerShape(22.dp)
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(13.dp)
                 ) {
-                    Icon(if (status == TimerStatus.Running) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(when (status) { TimerStatus.Running -> "暂停"; TimerStatus.Paused -> "继续"; TimerStatus.Finished -> "重新开始"; else -> "开始计时" })
-                }
-                OutlinedButton(onClick = onStop, modifier = Modifier.height(54.dp), shape = RoundedCornerShape(18.dp)) {
-                    Icon(Icons.Rounded.Stop, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text("结束")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("周期进度", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            (currentIndex + 1).toString() + " / " + config.cycleCount,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.Gray
+                        )
+                    }
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        items(count = config.cycleCount) { index ->
+                            val segmentColor = when {
+                                index < currentIndex -> DoneBlue
+                                index == currentIndex -> ActiveLilac
+                                else -> Color(0xFF454545)
+                            }
+                            Box(
+                                modifier = Modifier.width(19.dp).height(8.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF383838))
+                            ) {
+                                Box(
+                                    modifier = Modifier.fillMaxWidth(
+                                        when {
+                                            index < currentIndex -> 1f
+                                            index == currentIndex -> progress.coerceIn(0f, 1f)
+                                            else -> 0f
+                                        }
+                                    ).fillMaxHeight()
+                                        .clip(CircleShape)
+                                        .background(segmentColor)
+                                )
+                            }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text("当前周期", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+                            Text("第 " + (currentIndex + 1) + " 周期", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                        }
+                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text("本段剩余", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+                            Text(
+                                formatTime(((cycleDuration * 1000L - cycleElapsed).coerceAtLeast(0L) / 1000L).toInt()),
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = ActiveLilac
+                            )
+                        }
+                    }
+                    Text(
+                        durationLabel(cycleDuration) + " 周期 · 提前 " + config.cueSeconds + " 秒提醒",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.Gray
+                    )
                 }
             }
-            if (status == TimerStatus.Finished) {
-                Text("本次计时已完成", modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("计时设置", style = MaterialTheme.typography.titleSmall, color = Color.Gray)
+                Text(
+                    config.cycleCount.toString() + " 个周期 · 每段 " + config.cycleSeconds + " 秒",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.Gray
+                )
             }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Button(
+                onClick = when (status) {
+                    TimerStatus.Running -> onPause
+                    TimerStatus.Paused -> onResume
+                    else -> onStart
+                },
+                modifier = Modifier.weight(1f).height(56.dp),
+                shape = RoundedCornerShape(18.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFFE5E5E5),
+                    contentColor = Color(0xFF111111)
+                )
+            ) {
+                Icon(if (isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    when (status) {
+                        TimerStatus.Running -> "暂停"
+                        TimerStatus.Paused -> "继续"
+                        TimerStatus.Finished -> "重新开始"
+                        else -> "开始"
+                    },
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            OutlinedButton(
+                onClick = onStop,
+                modifier = Modifier.width(112.dp).height(56.dp),
+                shape = RoundedCornerShape(18.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
+            ) {
+                Icon(Icons.Rounded.Stop, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text("结束")
+            }
+        }
+        if (status == TimerStatus.Finished) {
+            Text(
+                "本次计时已完成",
+                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                textAlign = TextAlign.Center,
+                color = ActiveLilac,
+                fontWeight = FontWeight.SemiBold
+            )
         }
     }
 }
@@ -399,12 +501,16 @@ private fun durationLabel(seconds: Int) = if (seconds < 60) "${seconds} 秒" els
 
 private fun playCue() {
     runCatching {
-        val tone = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 75)
-        if (tone.startTone(ToneGenerator.TONE_PROP_BEEP, 180)) {
-            Handler(Looper.getMainLooper()).postDelayed({ tone.release() }, 300)
-        } else {
+        // Use the alarm stream and a two-part cue so the reminder is easier to notice.
+        val tone = ToneGenerator(AudioManager.STREAM_ALARM, 90)
+        if (!tone.startTone(ToneGenerator.TONE_PROP_BEEP, 420)) {
             tone.release()
+            return@runCatching
         }
+        Handler(Looper.getMainLooper()).postDelayed({
+            runCatching { tone.startTone(ToneGenerator.TONE_PROP_BEEP2, 420) }
+        }, 520)
+        Handler(Looper.getMainLooper()).postDelayed({ runCatching { tone.release() } }, 1050)
     }
 }
 
@@ -418,10 +524,17 @@ private fun vibrate(context: Context) {
         }
         if (!vibrator.hasVibrator()) return@runCatching
         if (android.os.Build.VERSION.SDK_INT >= 26) {
-            vibrator.vibrate(VibrationEffect.createOneShot(180, VibrationEffect.DEFAULT_AMPLITUDE))
+            // Three distinct pulses make the cue more noticeable without continuous vibration.
+            vibrator.vibrate(
+                VibrationEffect.createWaveform(
+                    longArrayOf(0, 180, 100, 180, 100, 260),
+                    intArrayOf(0, 190, 0, 220, 0, 255),
+                    -1
+                )
+            )
         } else {
             @Suppress("DEPRECATION")
-            vibrator.vibrate(120)
+            vibrator.vibrate(longArrayOf(0, 180, 100, 180, 100, 260), -1)
         }
     }
 }
