@@ -192,8 +192,8 @@ internal fun CombatTimelineScreen() {
                 val color = if (isBuff) Color(0xFF5E9F91) else targetTrack.tint
                 val detail = "$title · $start–${start + duration} 秒"
                 scope.launch {
-                    editingBlock?.let { dao.deleteBlock(it.id) }
-                    dao.insertBlock(TimelineBlockEntity(
+                    val entity = TimelineBlockEntity(
+                        id = editingBlock?.id ?: 0L,
                         trackId = targetTrack.id,
                         isBuff = isBuff,
                         title = title,
@@ -201,7 +201,8 @@ internal fun CombatTimelineScreen() {
                         durationSeconds = duration,
                         colorArgb = color.toArgbInt(),
                         detail = detail
-                    ))
+                    )
+                    if (editingBlock == null) dao.insertBlock(entity) else dao.updateBlock(entity)
                 }
                 selectedBlock = null
                 showAddDialog = false
@@ -286,13 +287,13 @@ private fun TimelineGrid(pixelsPerSecond: androidx.compose.ui.unit.Dp) {
 
 @Composable
 private fun TimelineTrackRow(
-    blocks: List<DemoTimelineBlock>,
+    blocks: List<DemoTimelineBlock?>,
     pixelsPerSecond: androidx.compose.ui.unit.Dp,
     rowColor: Color,
     onSelect: (DemoTimelineBlock) -> Unit
 ) {
     Box(Modifier.fillMaxWidth().height(44.dp).background(rowColor)) {
-        blocks.forEach { block ->
+        blocks.filterNotNull().forEach { block ->
             Box(
                 Modifier.offset(x = pixelsPerSecond * block.startSeconds, y = 7.dp)
                     .width((pixelsPerSecond * block.durationSeconds).coerceAtLeast(46.dp))
