@@ -13,13 +13,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 
 private data class DemoTimelineTrack(
+    val id: Long,
     val character: String,
     val initials: String,
     val tint: Color,
@@ -28,51 +31,58 @@ private data class DemoTimelineTrack(
 )
 
 private data class DemoTimelineBlock(
+    val id: Long,
     val title: String,
     val startSeconds: Int,
     val durationSeconds: Int,
     val color: Color,
-    val detail: String
+    val detail: String,
+    val isBuff: Boolean
 )
 
-private val initialDemoTracks = listOf(
-    DemoTimelineTrack("角色 A", "A", Color(0xFF8DA8E8),
-        listOf(
-            DemoTimelineBlock("登场", 0, 2, Color(0xFF8097D6), "角色 A 登场 · 0 秒"),
-            DemoTimelineBlock("共鸣技能", 4, 2, Color(0xFF8097D6), "角色 A 共鸣技能 · 4 秒"),
-            DemoTimelineBlock("切换", 10, 1, Color(0xFF8097D6), "切换至下一位角色 · 10 秒")
-        ),
-        listOf(DemoTimelineBlock("团队增益 A", 4, 10, Color(0xFF5E9F91), "团队增益 A · 4–14 秒"))
-    ),
-    DemoTimelineTrack("角色 B", "B", Color(0xFFE0B47D),
-        listOf(
-            DemoTimelineBlock("登场", 10, 2, Color(0xFFC18B55), "角色 B 登场 · 10 秒"),
-            DemoTimelineBlock("强化技能", 13, 3, Color(0xFFC18B55), "角色 B 强化技能 · 13 秒")
-        ),
-        listOf(DemoTimelineBlock("伤害增益", 13, 8, Color(0xFF5E9F91), "伤害增益 · 13–21 秒"))
-    ),
-    DemoTimelineTrack("主输出", "C", Color(0xFFB5A0E8),
-        listOf(
-            DemoTimelineBlock("输出启动", 21, 2, Color(0xFF9A83D1), "主输出开始 · 21 秒"),
-            DemoTimelineBlock("共鸣解放", 25, 3, Color(0xFF9A83D1), "主输出共鸣解放 · 25 秒")
-        ),
-        listOf(DemoTimelineBlock("爆发窗口", 21, 9, Color(0xFFB18A54), "主输出爆发窗口 · 21–30 秒"))
-    )
+private fun TimelineTrackWithBlocks.toUiTrack() = DemoTimelineTrack(
+    id = track.id,
+    character = track.character,
+    initials = track.initials,
+    tint = Color(track.tintArgb),
+    actions = blocks.filterNot { it.isBuff }.map { it.toUiBlock() },
+    buffs = blocks.filter { it.isBuff }.map { it.toUiBlock() }
+)
+
+private fun TimelineBlockEntity.toUiBlock() = DemoTimelineBlock(
+    id = id,
+    title = title,
+    startSeconds = startSeconds,
+    durationSeconds = durationSeconds,
+    color = Color(colorArgb),
+    detail = detail,
+    isBuff = isBuff
 )
 
 @Composable
 internal fun CombatTimelineScreen() {
-    var tracks by remember { mutableStateOf(initialDemoTracks) }
-    val verticalState = rememberScrollState()
-    val horizontalState = rememberScrollState()
+    val context = LocalContext.current
+    val database = remember(context) { TimelineDatabase.getInstance(context) }
+    val dao = remember(database) { database.timelineDao() }
+    val scope = rememberCoroutineScope()
+    var tracks by remember { mutableStateOf<List<DemoTimelineTrack>>(emptyList()) }
     var selectedBlock by remember { mutableStateOf<DemoTimelineBlock?>(null) }
+    var selectedTrackId by remember { mutableLongStateOf(-1L) }
     var showHelp by remember { mutableStateOf(false) }
     var showAddDialog by remember { mutableStateOf(false) }
     var addAsBuff by remember { mutableStateOf(false) }
     var editingBlock by remember { mutableStateOf<DemoTimelineBlock?>(null) }
+    var editingTrackIndex by remember { mutableIntStateOf(0) }
+    val verticalState = rememberScrollState()
+    val horizontalState = rememberScrollState()
     val labelWidth = 108.dp
     val pixelsPerSecond = 42.dp
     val timelineWidth = pixelsPerSecond * 32
+
+    LaunchedEffect(database) {
+        database.seedIfEmpty()
+        dao.observeTimeline().collect { rows -> tracks = rows.map { it.toUiTrack() } }
+    }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(top = 18.dp)) {
         Row(
@@ -86,7 +96,7 @@ internal fun CombatTimelineScreen() {
             }
             Row {
                 TextButton(onClick = { showHelp = true }) { Text("说明") }
-                Button(onClick = { addAsBuff = false; editingBlock = null; showAddDialog = true }) { Text("＋ 添加") }
+                Button(onClick = { addAsBuff = false; editingBlock = null; editingTrackIndex = 0; showAddDialog = true }, enabled = tracks.isNotEmpty()) { Text("＋ 添加") }
             }
         }
 
@@ -106,32 +116,42 @@ internal fun CombatTimelineScreen() {
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f))
 
-        Row(Modifier.weight(1f).fillMaxWidth()) {
-            Column(Modifier.width(labelWidth).fillMaxHeight().verticalScroll(verticalState)) {
-                tracks.forEach { track ->
-                    Column {
-                        Row(Modifier.fillMaxWidth().height(42.dp).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            Surface(Modifier.size(27.dp), shape = RoundedCornerShape(9.dp), color = track.tint.copy(alpha = .22f)) {
-                                Box(contentAlignment = Alignment.Center) { Text(track.initials, color = track.tint, fontWeight = FontWeight.Bold, fontSize = 12.sp) }
-                            }
-                            Text(track.character, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        TrackNameRow("动作")
-                        TrackNameRow("Buff")
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .35f))
-                    }
-                }
-            }
-            Column(Modifier.weight(1f).fillMaxHeight().horizontalScroll(horizontalState).verticalScroll(verticalState)) {
-                Column(Modifier.width(timelineWidth)) {
+        if (tracks.isEmpty()) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        } else {
+            Row(Modifier.weight(1f).fillMaxWidth()) {
+                Column(Modifier.width(labelWidth).fillMaxHeight().verticalScroll(verticalState)) {
                     tracks.forEach { track ->
                         Column {
-                            Box(Modifier.fillMaxWidth().height(42.dp).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .25f))) {
-                                TimelineGrid(pixelsPerSecond)
+                            Row(Modifier.fillMaxWidth().height(42.dp).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                Surface(Modifier.size(27.dp), shape = RoundedCornerShape(9.dp), color = track.tint.copy(alpha = .22f)) {
+                                    Box(contentAlignment = Alignment.Center) { Text(track.initials, color = track.tint, fontWeight = FontWeight.Bold, fontSize = 12.sp) }
+                                }
+                                Text(track.character, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
-                            TimelineTrackRow(track.actions, pixelsPerSecond, MaterialTheme.colorScheme.surface) { selectedBlock = it }
-                            TimelineTrackRow(track.buffs, pixelsPerSecond, MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .28f)) { selectedBlock = it }
+                            TrackNameRow("动作")
+                            TrackNameRow("Buff")
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .35f))
+                        }
+                    }
+                }
+                Column(Modifier.weight(1f).fillMaxHeight().horizontalScroll(horizontalState).verticalScroll(verticalState)) {
+                    Column(Modifier.width(timelineWidth)) {
+                        tracks.forEach { track ->
+                            Column {
+                                Box(Modifier.fillMaxWidth().height(42.dp).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .25f))) {
+                                    TimelineGrid(pixelsPerSecond)
+                                }
+                                TimelineTrackRow(track.actions, pixelsPerSecond, MaterialTheme.colorScheme.surface) {
+                                    selectedBlock = it
+                                    selectedTrackId = track.id
+                                }
+                                TimelineTrackRow(track.buffs, pixelsPerSecond, MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .28f)) {
+                                    selectedBlock = it
+                                    selectedTrackId = track.id
+                                }
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .35f))
+                            }
                         }
                     }
                 }
@@ -145,33 +165,45 @@ internal fun CombatTimelineScreen() {
                         Text(block.title, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                         Text(block.detail, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                     }
-                    TextButton(onClick = { selectedBlock = null; addAsBuff = block.color == Color(0xFF5E9F91) || block.color == Color(0xFFB18A54); editingBlock = block; showAddDialog = true }) { Text("编辑") }
                     TextButton(onClick = {
-                        tracks = tracks.map { t -> t.copy(actions = t.actions - block, buffs = t.buffs - block) }
+                        editingTrackIndex = tracks.indexOfFirst { it.id == selectedTrackId }.coerceAtLeast(0)
+                        addAsBuff = block.isBuff
+                        editingBlock = block
+                        showAddDialog = true
+                    }) { Text("编辑") }
+                    TextButton(onClick = {
+                        scope.launch { dao.deleteBlock(block.id) }
                         selectedBlock = null
                     }) { Text("删除") }
                 }
             }
-        } ?: Text("点击时间片段查看详情 · 示例数据仅用于界面预览", Modifier.fillMaxWidth().padding(vertical = 12.dp), textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+        } ?: Text("点击时间片段查看详情 · 修改内容会自动保存到本机", Modifier.fillMaxWidth().padding(vertical = 12.dp), textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
     }
 
-    if (showAddDialog) {
+    if (showAddDialog && tracks.isNotEmpty()) {
         TimelineBlockDialog(
             characterNames = tracks.map { it.character },
             initial = editingBlock,
             initialBuff = addAsBuff,
+            initialCharacterIndex = editingTrackIndex,
             onDismiss = { showAddDialog = false; editingBlock = null },
             onSave = { characterIndex, title, start, duration, isBuff ->
-                val color = if (isBuff) Color(0xFF5E9F91) else tracks[characterIndex].tint
-                val block = DemoTimelineBlock(title, start, duration, color, "$title · $start–${start + duration} 秒")
-                tracks = tracks.mapIndexed { index, track ->
-                    if (index != characterIndex) track.copy(
-                        actions = if (editingBlock != null) track.actions - editingBlock else track.actions,
-                        buffs = if (editingBlock != null) track.buffs - editingBlock else track.buffs
-                    ) else if (isBuff) track.copy(actions = track.actions - (editingBlock ?: block), buffs = (track.buffs - (editingBlock ?: block)) + block)
-                    else track.copy(buffs = track.buffs - (editingBlock ?: block), actions = (track.actions - (editingBlock ?: block)) + block)
+                val targetTrack = tracks[characterIndex]
+                val color = if (isBuff) Color(0xFF5E9F91) else targetTrack.tint
+                val detail = "$title · $start–${start + duration} 秒"
+                scope.launch {
+                    editingBlock?.let { dao.deleteBlock(it.id) }
+                    dao.insertBlock(TimelineBlockEntity(
+                        trackId = targetTrack.id,
+                        isBuff = isBuff,
+                        title = title,
+                        startSeconds = start,
+                        durationSeconds = duration,
+                        colorArgb = color.toArgbInt(),
+                        detail = detail
+                    ))
                 }
-                selectedBlock = block
+                selectedBlock = null
                 showAddDialog = false
                 editingBlock = null
             }
@@ -179,25 +211,33 @@ internal fun CombatTimelineScreen() {
     }
 
     if (showHelp) {
-        AlertDialog(onDismissRequest = { showHelp = false }, title = { Text("时间轴操作说明") },
-            text = { Text("左侧显示角色和轨道名称，右侧为统一时间刻度。点击「添加」可为角色创建动作或 Buff 片段；点击已有片段可编辑或删除。当前数据仅保存在本次页面状态中，退出页面后不会持久化。") },
-            confirmButton = { TextButton(onClick = { showHelp = false }) { Text("知道了") } })
+        AlertDialog(
+            onDismissRequest = { showHelp = false },
+            title = { Text("时间轴操作说明") },
+            text = { Text("左侧显示角色和轨道名称，右侧为统一时间刻度。点击「添加」可为角色创建动作或 Buff 片段；点击已有片段可编辑或删除。所有修改会自动保存到本机数据库，重新打开应用后仍会保留。") },
+            confirmButton = { TextButton(onClick = { showHelp = false }) { Text("知道了") } }
+        )
     }
 }
+
+private fun Color.toArgbInt(): Int = android.graphics.Color.argb(
+    (alpha * 255).toInt(), (red * 255).toInt(), (green * 255).toInt(), (blue * 255).toInt()
+)
 
 @Composable
 private fun TimelineBlockDialog(
     characterNames: List<String>,
     initial: DemoTimelineBlock?,
     initialBuff: Boolean,
+    initialCharacterIndex: Int,
     onDismiss: () -> Unit,
     onSave: (Int, String, Int, Int, Boolean) -> Unit
 ) {
-    var characterIndex by remember { mutableIntStateOf(0) }
-    var title by remember { mutableStateOf(initial?.title ?: "") }
-    var start by remember { mutableStateOf(initial?.startSeconds?.toString() ?: "0") }
-    var duration by remember { mutableStateOf(initial?.durationSeconds?.toString() ?: "2") }
-    var isBuff by remember { mutableStateOf(initialBuff) }
+    var characterIndex by remember(initial, initialCharacterIndex) { mutableIntStateOf(initialCharacterIndex.coerceIn(0, (characterNames.size - 1).coerceAtLeast(0))) }
+    var title by remember(initial) { mutableStateOf(initial?.title ?: "") }
+    var start by remember(initial) { mutableStateOf(initial?.startSeconds?.toString() ?: "0") }
+    var duration by remember(initial) { mutableStateOf(initial?.durationSeconds?.toString() ?: "2") }
+    var isBuff by remember(initial, initialBuff) { mutableStateOf(initial?.isBuff ?: initialBuff) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (initial == null) "添加时间片段" else "编辑时间片段") },
