@@ -52,6 +52,9 @@ interface TimelineDao {
     @Insert
     suspend fun insertBlock(block: TimelineBlockEntity)
 
+    @Update
+    suspend fun updateBlock(block: TimelineBlockEntity)
+
     @Query("DELETE FROM timeline_blocks WHERE id = :blockId")
     suspend fun deleteBlock(blockId: Long)
 }
