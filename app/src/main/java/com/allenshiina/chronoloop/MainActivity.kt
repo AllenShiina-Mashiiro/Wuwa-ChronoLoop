@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
@@ -61,7 +62,7 @@ class MainActivity : ComponentActivity() {
 }
 
 private enum class Destination(val label: String) {
-    Reminder("提醒"), Presets("预设"), Settings("设置")
+    Reminder("提醒"), Timeline("轴编辑"), Presets("预设"), Settings("设置")
 }
 
 private enum class TimerStatus { Idle, Running, Paused, Finished }
@@ -165,6 +166,7 @@ private fun ChronoLoopApp() {
                                 Icon(
                                     when (item) {
                                         Destination.Reminder -> Icons.Rounded.Alarm
+                                        Destination.Timeline -> Icons.Rounded.Edit
                                         Destination.Presets -> Icons.Rounded.Tune
                                         Destination.Settings -> Icons.Rounded.Settings
                                     }, contentDescription = item.label
@@ -192,6 +194,7 @@ private fun ChronoLoopApp() {
                         onStop = { status = TimerStatus.Idle; elapsed = 0L },
                         onReset = { status = TimerStatus.Idle; elapsed = 0L }
                     )
+                    Destination.Timeline -> CombatTimelineScreen()
                     Destination.Presets -> PresetsScreen(
                         config,
                         onChange = { config = it },
