@@ -105,12 +105,14 @@ internal fun CombatTimelineScreen() {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(modifier = Modifier.width(timelineWidth).height(38.dp)) {
-                    for (second in 0..32 step 5) {
+                    for (second in 0 until 32) {
                         Box(
-                            modifier = Modifier.width(pixelsPerSecond * 5).fillMaxHeight(),
+                            modifier = Modifier.width(pixelsPerSecond).fillMaxHeight(),
                             contentAlignment = Alignment.CenterStart
                         ) {
-                            Text("${second}s", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                            if (second % 5 == 0) {
+                                Text("${second}s", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                            }
                         }
                     }
                 }
@@ -228,7 +230,7 @@ private fun TrackNameRow(name: String) {
 @Composable
 private fun TimelineGrid(pixelsPerSecond: androidx.compose.ui.unit.Dp) {
     Row(modifier = Modifier.fillMaxSize()) {
-        for (second in 0..32) {
+        for (second in 0 until 32) {
             Box(
                 modifier = Modifier.width(pixelsPerSecond).fillMaxHeight(),
                 contentAlignment = Alignment.CenterStart
