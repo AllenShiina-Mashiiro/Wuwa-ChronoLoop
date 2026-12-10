@@ -70,6 +70,7 @@ internal fun CombatTimelineScreen() {
     var selectedTrackId by remember { mutableLongStateOf(-1L) }
     var showHelp by remember { mutableStateOf(false) }
     var showAddDialog by remember { mutableStateOf(false) }
+    var showAddTrackDialog by remember { mutableStateOf(false) }
     var addAsBuff by remember { mutableStateOf(false) }
     var editingBlock by remember { mutableStateOf<DemoTimelineBlock?>(null) }
     var editingTrackIndex by remember { mutableIntStateOf(0) }
@@ -96,7 +97,8 @@ internal fun CombatTimelineScreen() {
             }
             Row {
                 TextButton(onClick = { showHelp = true }) { Text("说明") }
-                Button(onClick = { addAsBuff = false; editingBlock = null; editingTrackIndex = 0; showAddDialog = true }, enabled = tracks.isNotEmpty()) { Text("＋ 添加") }
+                OutlinedButton(onClick = { showAddTrackDialog = true }) { Text("＋ 角色") }
+                Button(onClick = { addAsBuff = false; editingBlock = null; editingTrackIndex = 0; showAddDialog = true }, enabled = tracks.isNotEmpty()) { Text("＋ 片段") }
             }
         }
 
@@ -180,6 +182,26 @@ internal fun CombatTimelineScreen() {
         } ?: Text("点击时间片段查看详情 · 修改内容会自动保存到本机", Modifier.fillMaxWidth().padding(vertical = 12.dp), textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
     }
 
+    if (showAddTrackDialog) {
+        AddTimelineTrackDialog(
+            onDismiss = { showAddTrackDialog = false },
+            onCreate = { name ->
+                val palette = listOf(0xFF8DA8E8.toInt(), 0xFFE0B47D.toInt(), 0xFFB5A0E8.toInt(), 0xFF75B7A6.toInt(), 0xFFD98C9B.toInt())
+                scope.launch {
+                    dao.insertTrack(
+                        TimelineTrackEntity(
+                            position = tracks.size,
+                            character = name,
+                            initials = name.take(1),
+                            tintArgb = palette[tracks.size % palette.size]
+                        )
+                    )
+                }
+                showAddTrackDialog = false
+            }
+        )
+    }
+
     if (showAddDialog && tracks.isNotEmpty()) {
         TimelineBlockDialog(
             characterNames = tracks.map { it.character },
@@ -224,6 +246,35 @@ internal fun CombatTimelineScreen() {
 private fun Color.toArgbInt(): Int = android.graphics.Color.argb(
     (alpha * 255).toInt(), (red * 255).toInt(), (green * 255).toInt(), (blue * 255).toInt()
 )
+
+
+@Composable
+private fun AddTimelineTrackDialog(
+    onDismiss: () -> Unit,
+    onCreate: (String) -> Unit
+) {
+    var name by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("添加角色轨道") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("创建后即可为该角色添加动作和 Buff。", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it.take(12) },
+                    label = { Text("角色名称") },
+                    placeholder = { Text("例如：今汐") },
+                    singleLine = true
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = name.isNotBlank(), onClick = { onCreate(name.trim()) }) { Text("创建") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
+    )
+}
 
 @Composable
 private fun TimelineBlockDialog(
